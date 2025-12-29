@@ -7,7 +7,7 @@ A modular AI assistant with voice recognition and intent-based execution
 import sys
 import logging
 from pathlib import Path
-from typing import Dict, Any, Tuple
+from typing import Dict, Any, Tuple, List
 
 # Add project root to path
 project_root = Path(__file__).parent
