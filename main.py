@@ -103,7 +103,7 @@ class AIAssistant:
         try:
             # Listen for voice input
             print("\n🎤 Listening...")
-            voice_text = self.speech_handler.listen()
+            voice_text = self.speech_handler.listen_for_speech()
             
             if not voice_text:
                 return

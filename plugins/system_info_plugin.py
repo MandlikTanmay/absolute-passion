@@ -92,7 +92,8 @@ class SystemInfoPlugin(BasePlugin):
             info.append(f"📉 Memory Available: {memory.available / (1024**3):.1f} GB")
             
             # Disk Information
-            disk = psutil.disk_usage('C:')\n            info.append(f"💾 Disk Usage: {disk.percent:.1f}%")
+            disk = psutil.disk_usage('C:')
+            info.append(f"💾 Disk Usage: {disk.percent:.1f}%")
             info.append(f"📀 Disk Total: {disk.total / (1024**3):.1f} GB")
             info.append(f"🆓 Disk Free: {disk.free / (1024**3):.1f} GB")
             

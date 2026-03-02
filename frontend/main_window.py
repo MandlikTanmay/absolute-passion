@@ -315,7 +315,7 @@ class MainWindow(QMainWindow):
         self.history_display.append(message)
         # Auto-scroll to bottom
         cursor = self.history_display.textCursor()
-        cursor.movePosition(cursor.End)
+        cursor.movePosition(cursor.MoveOperation.End)
         self.history_display.setTextCursor(cursor)
     
     def clear_history(self):

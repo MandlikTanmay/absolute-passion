@@ -107,9 +107,30 @@ Always validate required fields for each intent type."""
     
     def _fallback_processing(self, user_input: str) -> Dict[str, Any]:
         """Simple fallback processing without LLM"""
-        user_input = user_input.lower()
+        user_input = user_input.lower().strip()
         
-        # App launch patterns
+        # Greetings
+        if user_input in ["hello", "hi", "hey", "greetings"]:
+            return {"intent": "unknown", "message": "Hello! How can I help you today?"}
+        
+        # Direct app names (without "open" keyword)
+        app_map = {
+            "chrome": "chrome", "browser": "chrome", "google chrome": "chrome",
+            "youtube": "chrome", "google": "chrome",
+            "notepad": "notepad", "calculator": "calculator", "calc": "calculator",
+            "vscode": "vscode", "vs code": "vscode", "code": "vscode"
+        }
+        
+        for keyword, app in app_map.items():
+            if keyword == user_input or keyword in user_input:
+                # If it's a website, open in browser
+                if keyword in ["youtube", "google"]:
+                    url = f"https://www.{keyword}.com"
+                    return {"intent": "browser_control", "action": "open_url", "url": url, "requires_confirmation": False}
+                # Otherwise launch app
+                return {"intent": "app_launch", "application": app, "requires_confirmation": False}
+        
+        # App launch patterns with keywords
         if any(phrase in user_input for phrase in ["open", "launch", "start"]):
             if "chrome" in user_input or "browser" in user_input:
                 return {"intent": "app_launch", "application": "chrome", "requires_confirmation": False}
@@ -119,6 +140,10 @@ Always validate required fields for each intent type."""
                 return {"intent": "app_launch", "application": "notepad", "requires_confirmation": False}
             elif "calculator" in user_input or "calc" in user_input:
                 return {"intent": "app_launch", "application": "calculator", "requires_confirmation": False}
+            elif "youtube" in user_input:
+                return {"intent": "browser_control", "action": "open_url", "url": "https://www.youtube.com", "requires_confirmation": False}
+            elif "google" in user_input:
+                return {"intent": "browser_control", "action": "open_url", "url": "https://www.google.com", "requires_confirmation": False}
         
         # Code generation patterns
         if "write code" in user_input or "python code" in user_input:
