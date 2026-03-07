@@ -1,109 +1,201 @@
+import os
+from dotenv import load_dotenv
+load_dotenv()
 import json
 import logging
 from typing import Dict, Any, Optional
-from openai import OpenAI
-from config.settings import OPENAI_API_KEY, OPENAI_MODEL
+from prompts.instructions_prompt import SYSTEM_PROMPT
+from config.settings import (
+    GOOGLE_API_KEY, GOOGLE_MODEL, 
+    GROK_API_KEY, GROK_MODEL,
+    HUGGINGFACE_API_KEY, HUGGINGFACE_MODEL,
+    PRIMARY_LLM_PROVIDER, LLM_TEMPERATURE, LLM_MAX_TOKENS
+)
 
 logger = logging.getLogger(__name__)
 
+
 class LLMHandler:
     def __init__(self):
-        self.client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY != "your-api-key-here" else None
+        self.primary_provider = PRIMARY_LLM_PROVIDER.lower()
         self.system_prompt = self._create_system_prompt()
+        self._initialize_providers()
+    
+    def _initialize_providers(self):
+        """Initialize available LLM providers"""
+        self.providers = {}
+        
+        # Google Gemini
+        if GOOGLE_API_KEY and GOOGLE_API_KEY != "your-google-api-key-here":
+            try:
+                import google.generativeai as genai
+                genai.configure(api_key=GOOGLE_API_KEY)
+                self.providers['google'] = genai
+                logger.info("✓ Google Gemini initialized")
+            except Exception as e:
+                logger.warning(f"Google Gemini initialization failed: {e}")
+        
+        # Grok (xAI)
+        if GROK_API_KEY and GROK_API_KEY != "your-grok-api-key-here":
+            try:
+                from xai_sdk import Client as XAIClient
+                self.providers['grok'] = XAIClient(api_key=GROK_API_KEY)
+                logger.info("✓ Grok (xAI) initialized")
+            except Exception as e:
+                logger.warning(f"Grok initialization failed: {e}")
+        
+        # Hugging Face
+        if HUGGINGFACE_API_KEY and HUGGINGFACE_API_KEY != "your-huggingface-api-key-here":
+            try:
+                from huggingface_hub import InferenceClient
+                self.providers['huggingface'] = InferenceClient(token=HUGGINGFACE_API_KEY)
+                logger.info("✓ Hugging Face initialized")
+            except Exception as e:
+                logger.warning(f"Hugging Face initialization failed: {e}")
     
     def _create_system_prompt(self) -> str:
-        return """You are a Windows desktop assistant. You MUST respond ONLY with valid JSON.
-
-Available intents:
-- app_launch: Open applications
-- app_close: Close applications  
-- window_control: Control windows (minimize/maximize/move/resize)
-- system_control: System operations (shutdown/restart/sleep/lock)
-- file_operation: File/folder operations (create/delete/move/copy/compress/extract/read/organize)
-- browser_control: Browser automation (open URLs/search/tabs)
-- email_operation: Email management (send/read/reply/search)
-- developer_tools: Development tasks (git/terminal/code/create_project)
-- calendar_operation: Calendar management (create_event/delete_event/list_events/set_reminder)
-- todo_management: Task management (add_task/complete_task/delete_task/list_tasks/set_priority)
-- schedule_task: Schedule future tasks with specific times
-- automation_rule: Create automation rules with triggers and actions
-- system_monitor: Monitor system resources (cpu/memory/disk/battery/processes/temperature)
-- search_operation: Search files/web/email with queries
-- communication: Messaging platforms (slack/teams/discord/telegram)
-- voice_control: Voice settings (wake_word/language/continuous_listening)
-- security_control: Security operations (undo/dry_run/permissions/whitelist)
-- unknown: Unrecognized commands
-
-CRITICAL RULES:
-- Output ONLY valid JSON, no explanations
-- Destructive actions MUST set "requires_confirmation": true
-- File operations (delete/move) require confirmation
-- System operations (shutdown/restart) require confirmation
-- Use "dry_run": true for testing
-- Map app names to standard aliases
-
-Destructive actions requiring confirmation:
-- system_control (shutdown/restart/hibernate)
-- file_operation (delete/move operations)
-- security_control (admin operations)
-
-Example responses:
-
-App launch: {"intent": "app_launch", "application": "chrome"}
-Window control: {"intent": "window_control", "action": "minimize", "application": "chrome"}
-File delete: {"intent": "file_operation", "operation": "delete", "source_path": "C:\\temp\\file.txt", "requires_confirmation": true}
-Browser: {"intent": "browser_control", "action": "open_url", "url": "https://google.com"}
-Email: {"intent": "email_operation", "action": "send", "to": ["user@example.com"], "subject": "Test", "body": "Hello"}
-Calendar: {"intent": "calendar_operation", "action": "create_event", "title": "Meeting", "start_time": "2024-01-15T10:00:00"}
-Todo: {"intent": "todo_management", "action": "add_task", "title": "Buy groceries", "priority": "medium"}
-System: {"intent": "system_control", "action": "shutdown", "requires_confirmation": true}
-Developer: {"intent": "developer_tools", "action": "git_commit", "command": "Initial commit"}
-Search: {"intent": "search_operation", "query": "python files", "search_type": "file", "location": "C:\\Projects"}
-Monitor: {"intent": "system_monitor", "action": "cpu_usage", "alert": true}
-Voice: {"intent": "voice_control", "action": "enable_wake_word", "wake_word": "assistant"}
-Security: {"intent": "security_control", "action": "undo_last", "requires_confirmation": true}
-Schedule: {"intent": "schedule_task", "task_type": "reminder", "schedule_time": "2024-01-15T14:30:00", "description": "Call client"}
-Automation: {"intent": "automation_rule", "rule_name": "morning_routine", "trigger": {"type": "time", "value": "08:00"}, "actions": [{"type": "app_launch", "app": "outlook"}]}
-Communication: {"intent": "communication", "platform": "slack", "action": "send", "message": "Hello team", "recipient": "#general"}
-Unknown: {"intent": "unknown", "message": "Command not recognized"}
-
-Always validate required fields for each intent type."""
+        """Get system prompt from external file"""
+        return SYSTEM_PROMPT
+    
+    def process_command(self, user_input: str) -> Optional[Dict[str, Any]]:
+        """Legacy method for backward compatibility"""
+        return self.parse_intent(user_input)
 
     def parse_intent(self, user_input: str) -> Optional[Dict[str, Any]]:
-        """Process user command and return structured intent"""
-        if not self.client:
-            # Fallback for demo without API key
-            return self._fallback_processing(user_input)
-        
+        """Process user command and return structured intent using primary LLM"""
         try:
-            response = self.client.chat.completions.create(
-                model=OPENAI_MODEL,
-                messages=[
-                    {"role": "system", "content": self.system_prompt},
-                    {"role": "user", "content": user_input}
-                ],
-                temperature=0.1,
-                max_tokens=500
+            # Try primary provider first
+            result = self._call_primary_provider(user_input)
+            if result:
+                return result
+            
+            # Fallback to other available providers
+            logger.warning(f"Primary provider ({self.primary_provider}) failed, trying alternatives...")
+            for provider_name in ['google', 'grok', 'huggingface']:
+                if provider_name != self.primary_provider and provider_name in self.providers:
+                    logger.info(f"Trying {provider_name}...")
+                    result = self._call_provider(provider_name, user_input)
+                    if result:
+                        return result
+            
+            # If all LLM providers fail, use fallback
+            logger.warning("All LLM providers failed, using fallback processing")
+            return self._fallback_processing(user_input)
+                
+        except Exception as e:
+            logger.error(f"LLM processing error: {e}")
+            return self._fallback_processing(user_input)
+    
+    def _call_primary_provider(self, user_input: str) -> Optional[Dict[str, Any]]:
+        """Call the primary LLM provider"""
+        return self._call_provider(self.primary_provider, user_input)
+    
+    def _call_provider(self, provider: str, user_input: str) -> Optional[Dict[str, Any]]:
+        """Call specific LLM provider"""
+        try:
+            if provider == 'google':
+                return self._call_google(user_input)
+            elif provider == 'grok':
+                return self._call_grok(user_input)
+            elif provider == 'huggingface':
+                return self._call_huggingface(user_input)
+        except Exception as e:
+            logger.error(f"Error calling {provider}: {e}")
+        return None
+    
+    def _call_google(self, user_input: str) -> Optional[Dict[str, Any]]:
+        """Call Google Gemini API"""
+        try:
+            import google.generativeai as genai
+            
+            model = genai.GenerativeModel(GOOGLE_MODEL)
+            response = model.generate_content(
+                f"{self.system_prompt}\n\nUser: {user_input}",
+                generation_config=genai.types.GenerationConfig(
+                    temperature=LLM_TEMPERATURE,
+                    max_output_tokens=LLM_MAX_TOKENS,
+                )
             )
             
-            content = response.choices[0].message.content.strip()
-            logger.info(f"LLM response: {content}")
+            content = response.text.strip()
+            logger.info(f"Google Gemini response: {content}")
             
             # Parse JSON response
             try:
                 intent_data = json.loads(content)
                 return intent_data
             except json.JSONDecodeError as e:
-                logger.error(f"Invalid JSON from LLM: {e}")
+                logger.error(f"Invalid JSON from Google: {e}")
                 return {"intent": "unknown", "message": "Invalid response format"}
-                
+        
         except Exception as e:
-            logger.error(f"LLM processing error: {e}")
-            return {"intent": "unknown", "message": "Processing error"}
+            logger.error(f"Google Gemini error: {e}")
+            return None
     
-    def process_command(self, user_input: str) -> Optional[Dict[str, Any]]:
-        """Legacy method for backward compatibility"""
-        return self.parse_intent(user_input)
+    def _call_grok(self, user_input: str) -> Optional[Dict[str, Any]]:
+        """Call Grok (xAI) API"""
+        try:
+            from xai_sdk import Client as XAIClient
+            
+            client = XAIClient(api_key=GROK_API_KEY)
+            response = client.chat.completions.create(
+                messages=[
+                    {"role": "system", "content": self.system_prompt},
+                    {"role": "user", "content": user_input}
+                ],
+                model=GROK_MODEL,
+                temperature=LLM_TEMPERATURE,
+                max_tokens=LLM_MAX_TOKENS,
+            )
+            
+            content = response.choices[0].message.content.strip()
+            logger.info(f"Grok response: {content}")
+            
+            # Parse JSON response
+            try:
+                intent_data = json.loads(content)
+                return intent_data
+            except json.JSONDecodeError as e:
+                logger.error(f"Invalid JSON from Grok: {e}")
+                return {"intent": "unknown", "message": "Invalid response format"}
+        
+        except Exception as e:
+            logger.error(f"Grok error: {e}")
+            return None
+    
+    def _call_huggingface(self, user_input: str) -> Optional[Dict[str, Any]]:
+        """Call Hugging Face Inference API"""
+        try:
+            from huggingface_hub import InferenceClient
+            
+            client = InferenceClient(token=HUGGINGFACE_API_KEY)
+            response = client.text_generation(
+                f"{self.system_prompt}\n\nUser: {user_input}",
+                max_new_tokens=LLM_MAX_TOKENS,
+                temperature=LLM_TEMPERATURE,
+            )
+            
+            content = response.strip()
+            logger.info(f"Hugging Face response: {content}")
+            
+            # Parse JSON response
+            try:
+                # Extract JSON from response if wrapped in text
+                import re
+                json_match = re.search(r'\{.*\}', content, re.DOTALL)
+                if json_match:
+                    intent_data = json.loads(json_match.group())
+                    return intent_data
+                else:
+                    return {"intent": "unknown", "message": "No JSON found in response"}
+            except json.JSONDecodeError as e:
+                logger.error(f"Invalid JSON from Hugging Face: {e}")
+                return {"intent": "unknown", "message": "Invalid response format"}
+        
+        except Exception as e:
+            logger.error(f"Hugging Face error: {e}")
+            return None
+    
     
     def _fallback_processing(self, user_input: str) -> Dict[str, Any]:
         """Simple fallback processing without LLM"""

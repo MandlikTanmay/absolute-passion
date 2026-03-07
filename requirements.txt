@@ -4,10 +4,14 @@ pyttsx3
 pyaudio
 pipwin
 pywinauto
-openai
+google-generativeai
+xai-sdk
+huggingface-hub
+transformers
 psutil
 pygetwindow
 requests
 schedule
 pyside6
 pyautogui
+python-dotenv

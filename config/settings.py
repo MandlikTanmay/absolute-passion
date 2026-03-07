@@ -12,9 +12,25 @@ PLUGINS_DIR = BASE_DIR / "plugins"
 for directory in [LOGS_DIR, DATA_DIR, PLUGINS_DIR]:
     directory.mkdir(exist_ok=True)
 
-# OpenAI Configuration
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "your-api-key-here")
-OPENAI_MODEL = "gpt-3.5-turbo"
+# LLM Configuration - Multiple Providers
+# Primary: Google Gemini AI
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "your-google-api-key-here")
+GOOGLE_MODEL = "gemini-2.5-flash-lite"  # Latest Google model
+
+# Alternative: Grok (xAI)
+GROK_API_KEY = os.getenv("GROK_API_KEY", "your-grok-api-key-here")
+GROK_MODEL = "grok-beta"
+
+# Alternative: Hugging Face
+HUGGINGFACE_API_KEY = os.getenv("HUGGINGFACE_API_KEY", "your-huggingface-api-key-here")
+HUGGINGFACE_MODEL = "meta-llama/Llama-2-7b-chat-hf"
+
+# Primary LLM provider (google, grok, huggingface)
+PRIMARY_LLM_PROVIDER = "google"
+
+# LLM Configuration
+LLM_TEMPERATURE = 0.1
+LLM_MAX_TOKENS = 500
 
 # Speech Configuration
 SPEECH_TIMEOUT = 5
